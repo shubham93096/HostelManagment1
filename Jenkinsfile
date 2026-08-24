@@ -27,7 +27,7 @@ pipeline {
                 script {
                     echo "Running Maven tests..."
                     // Runs tests inside a maven docker container so no local maven is needed on Jenkins host
-                    sh "docker run --rm -v ${WORKSPACE}:/app -w /app maven:3.8.8-openjdk-8 mvn test"
+                    sh "docker run --rm -v ${WORKSPACE}:/app -w /app maven:3-eclipse-temurin-8 mvn test"
                 }
             }
         }

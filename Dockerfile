@@ -1,5 +1,5 @@
 # Stage 1: Build the Maven application
-FROM maven:3.8.8-openjdk-8 AS build
+FROM maven:3-eclipse-temurin-8 AS build
 WORKDIR /app
 
 # Copy pom.xml and download dependencies for caching

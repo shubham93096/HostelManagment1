@@ -58,6 +58,10 @@ pipeline {
             steps {
                 script {
                     echo "Deploying application and database using Docker Compose..."
+                    // Force clean up of any conflicting containers with the same names
+                    sh "docker rm -f hostel-mysql || true"
+                    sh "docker rm -f hostel-web || true"
+                    
                     // Stop and remove existing containers defined in compose file
                     sh "docker compose down"
                     

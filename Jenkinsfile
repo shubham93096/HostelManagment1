@@ -1,12 +1,10 @@
 pipeline {
     agent any
 
-    properties([
-        parameters([
-            string(name: 'DOCKER_HUB_USER', defaultValue: 'your_dockerhub_username', description: 'Your Docker Hub username'),
-            string(name: 'IMAGE_NAME', defaultValue: 'hostel-management', description: 'Name of the repository/image')
-        ])
-    ])
+    parameters {
+        string(name: 'DOCKER_HUB_USER', defaultValue: 'your_dockerhub_username', description: 'Your Docker Hub username')
+        string(name: 'IMAGE_NAME', defaultValue: 'hostel-management', description: 'Name of the repository/image')
+    }
 
     environment {
         // ID of credentials stored in Jenkins (Credentials -> System -> Global credentials)

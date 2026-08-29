@@ -2,7 +2,7 @@ pipeline {
     agent any
 
     parameters {
-        string(name: 'DOCKER_HUB_USER', defaultValue: 'your_dockerhub_username', description: 'Your Docker Hub username')
+        string(name: 'DOCKER_HUB_USER', defaultValue: 'vaibhavvv85', description: 'Your Docker Hub username')
         string(name: 'IMAGE_NAME', defaultValue: 'hostel-management', description: 'Name of the repository/image')
     }
 

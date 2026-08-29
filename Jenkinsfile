@@ -67,6 +67,16 @@ pipeline {
                     
                     // Build the web app image locally and start both services in the background
                     sh "docker compose up -d --build"
+                    
+                    // Wait for MySQL to start and initialize the schema
+                    sh """
+                        echo "Waiting for database to be ready..."
+                        until docker exec hostel-mysql mysqladmin ping -h localhost -uroot -ppass --silent; do
+                            sleep 2
+                        done
+                        echo "Database is ready! Initializing schema..."
+                        docker exec -i hostel-mysql mysql -uroot -ppass < schema.sql
+                    """
                 }
             }
         }

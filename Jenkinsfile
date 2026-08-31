@@ -2,14 +2,14 @@ pipeline {
     agent any
 
     parameters {
-        string(name: 'DOCKER_HUB_USER', defaultValue: 'vaibhavvv85', description: 'Your Docker Hub username')
+        string(name: 'DOCKER_HUB_USER', defaultValue: 'rutwik02', description: 'Your Docker Hub username')
         string(name: 'IMAGE_NAME', defaultValue: 'hostel-management', description: 'Name of the repository/image')
-        string(name: 'DOCKER_HUB_CREDS_ID', defaultValue: 'docker-hub-credentials', description: 'Jenkins Credentials ID for Docker Hub')
+        string(name: 'DOCKER_HUB_CREDS_ID', defaultValue: 'DOCKER_HUB_CREDS', description: 'Jenkins Credentials ID for Docker Hub')
         booleanParam(name: 'PUSH_TO_DOCKER_HUB', defaultValue: true, description: 'Push built image to Docker Hub')
     }
 
     environment {
-        DOCKER_HUB_CREDS = "${params.DOCKER_HUB_CREDS_ID ?: 'docker-hub-credentials'}"
+        DOCKER_HUB_CREDS = "${params.DOCKER_HUB_CREDS_ID ?: 'DOCKER_HUB_CREDS'}"
         FULL_IMAGE_NAME = "${params.DOCKER_HUB_USER}/${params.IMAGE_NAME}"
     }
 
@@ -50,9 +50,17 @@ pipeline {
                         echo "Logging into Docker Hub with credentials ID: ${env.DOCKER_HUB_CREDS}..."
                         withCredentials([usernamePassword(credentialsId: env.DOCKER_HUB_CREDS, usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
                             sh "echo \$DOCKER_PASS | docker login -u \$DOCKER_USER --password-stdin"
-                            echo "Pushing images to Docker Hub..."
-                            sh "docker push ${FULL_IMAGE_NAME}:${BUILD_NUMBER}"
-                            sh "docker push ${FULL_IMAGE_NAME}:latest"
+                            
+                            // Ensure image is tagged with the authenticated user
+                            def TARGET_IMAGE = "${DOCKER_USER}/${params.IMAGE_NAME}"
+                            if (TARGET_IMAGE != FULL_IMAGE_NAME) {
+                                sh "docker tag ${FULL_IMAGE_NAME}:${BUILD_NUMBER} ${TARGET_IMAGE}:${BUILD_NUMBER}"
+                                sh "docker tag ${FULL_IMAGE_NAME}:${BUILD_NUMBER} ${TARGET_IMAGE}:latest"
+                            }
+                            
+                            echo "Pushing images to Docker Hub (${TARGET_IMAGE})..."
+                            sh "docker push ${TARGET_IMAGE}:${BUILD_NUMBER}"
+                            sh "docker push ${TARGET_IMAGE}:latest"
                         }
                     } catch (Exception e) {
                         echo "WARNING: Docker Hub push skipped or failed: ${e.getMessage()}"
@@ -84,12 +92,12 @@ pipeline {
                             echo "docker-compose not found. Deploying containers directly with Docker..."
                             docker network create hostel-network || true
                             
-                            # Start MySQL Container
+                            # Start MySQL Container (bound to port 3307 to avoid conflict on host)
                             docker run -d --name hostel-mysql \
                                 --network hostel-network \
                                 --network-alias db \
                                 --restart always \
-                                -p 3306:3306 \
+                                -p 3307:3306 \
                                 -e MYSQL_DATABASE=hostelmanagement \
                                 -e MYSQL_ROOT_PASSWORD=pass \
                                 -v mysql_data:/var/lib/mysql \

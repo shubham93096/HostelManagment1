@@ -1,16 +1,11 @@
 pipeline {
     agent any
 
-    parameters {
-        string(name: 'DOCKER_HUB_USER', defaultValue: 'rutwik02', description: 'Your Docker Hub username')
-        string(name: 'IMAGE_NAME', defaultValue: 'hostel-management', description: 'Name of the repository/image')
-        string(name: 'DOCKER_HUB_CREDS_ID', defaultValue: 'DOCKER_HUB_CREDS', description: 'Jenkins Credentials ID for Docker Hub')
-        booleanParam(name: 'PUSH_TO_DOCKER_HUB', defaultValue: true, description: 'Push built image to Docker Hub')
-    }
-
     environment {
-        DOCKER_HUB_CREDS = "${params.DOCKER_HUB_CREDS_ID ?: 'DOCKER_HUB_CREDS'}"
-        FULL_IMAGE_NAME = "${params.DOCKER_HUB_USER}/${params.IMAGE_NAME}"
+        DOCKER_HUB_USER = 'rutwik02'
+        IMAGE_NAME = 'hostel-management'
+        DOCKER_HUB_CREDS = 'DOCKER_HUB_CREDS'
+        FULL_IMAGE_NAME = "${env.DOCKER_HUB_USER}/${env.IMAGE_NAME}"
     }
 
     stages {
@@ -41,9 +36,6 @@ pipeline {
         }
 
         stage('Push to Docker Hub') {
-            when {
-                expression { return params.PUSH_TO_DOCKER_HUB == true }
-            }
             steps {
                 script {
                     try {
@@ -52,7 +44,7 @@ pipeline {
                             sh "echo \$DOCKER_PASS | docker login -u \$DOCKER_USER --password-stdin"
                             
                             // Ensure image is tagged with the authenticated user
-                            def TARGET_IMAGE = "${DOCKER_USER}/${params.IMAGE_NAME}"
+                            def TARGET_IMAGE = "${DOCKER_USER}/${env.IMAGE_NAME}"
                             if (TARGET_IMAGE != FULL_IMAGE_NAME) {
                                 sh "docker tag ${FULL_IMAGE_NAME}:${BUILD_NUMBER} ${TARGET_IMAGE}:${BUILD_NUMBER}"
                                 sh "docker tag ${FULL_IMAGE_NAME}:${BUILD_NUMBER} ${TARGET_IMAGE}:latest"

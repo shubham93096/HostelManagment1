@@ -65,19 +65,48 @@ pipeline {
         stage('Deploy') {
             steps {
                 script {
-                    echo "Deploying application and database using Docker Compose..."
-                    // Force clean up of any conflicting containers with the same names
-                    sh "docker rm -f hostel-mysql || true"
-                    sh "docker rm -f hostel-web || true"
-                    
-                    // Stop and remove existing containers defined in compose file
-                    sh "docker compose down || true"
-                    
-                    // Build the web app image locally and start both services in the background
-                    sh "docker compose up -d --build"
-                    
-                    // Wait for MySQL to start and initialize the schema
+                    echo "Deploying application and database..."
                     sh """
+                        # Remove existing containers if running
+                        docker rm -f hostel-mysql || true
+                        docker rm -f hostel-web || true
+
+                        # Check available tool: docker compose (v2) vs docker-compose (v1) vs docker run
+                        if docker compose version >/dev/null 2>&1; then
+                            echo "Deploying using 'docker compose'..."
+                            docker compose down || true
+                            docker compose up -d --build
+                        elif command -v docker-compose >/dev/null 2>&1; then
+                            echo "Deploying using 'docker-compose'..."
+                            docker-compose down || true
+                            docker-compose up -d --build
+                        else
+                            echo "docker-compose not found. Deploying containers directly with Docker..."
+                            docker network create hostel-network || true
+                            
+                            # Start MySQL Container
+                            docker run -d --name hostel-mysql \
+                                --network hostel-network \
+                                --network-alias db \
+                                --restart always \
+                                -p 3306:3306 \
+                                -e MYSQL_DATABASE=hostelmanagement \
+                                -e MYSQL_ROOT_PASSWORD=pass \
+                                -v mysql_data:/var/lib/mysql \
+                                mysql:8.0
+                            
+                            # Start Web App Container
+                            docker run -d --name hostel-web \
+                                --network hostel-network \
+                                --restart always \
+                                -p 8090:8080 \
+                                -e DB_URL='jdbc:mysql://db:3306/hostelmanagement?useSSL=false&allowPublicKeyRetrieval=true' \
+                                -e DB_USER='root' \
+                                -e DB_PASSWORD='pass' \
+                                ${FULL_IMAGE_NAME}:${BUILD_NUMBER}
+                        fi
+
+                        # Wait for MySQL to start and initialize schema
                         echo "Waiting for database to be ready..."
                         until docker exec hostel-mysql mysqladmin ping -h localhost -uroot -ppass --silent; do
                             sleep 2

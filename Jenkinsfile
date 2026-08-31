@@ -4,12 +4,12 @@ pipeline {
     parameters {
         string(name: 'DOCKER_HUB_USER', defaultValue: 'vaibhavvv85', description: 'Your Docker Hub username')
         string(name: 'IMAGE_NAME', defaultValue: 'hostel-management', description: 'Name of the repository/image')
+        string(name: 'DOCKER_HUB_CREDS_ID', defaultValue: 'docker-hub-credentials', description: 'Jenkins Credentials ID for Docker Hub')
+        booleanParam(name: 'PUSH_TO_DOCKER_HUB', defaultValue: true, description: 'Push built image to Docker Hub')
     }
 
     environment {
-        // ID of credentials stored in Jenkins (Credentials -> System -> Global credentials)
-        // Set this credentials ID as Username with Password type in Jenkins dashboard
-        DOCKER_HUB_CREDS = 'docker-hub-credentials' 
+        DOCKER_HUB_CREDS = "${params.DOCKER_HUB_CREDS_ID ?: 'docker-hub-credentials'}"
         FULL_IMAGE_NAME = "${params.DOCKER_HUB_USER}/${params.IMAGE_NAME}"
     }
 
@@ -41,14 +41,22 @@ pipeline {
         }
 
         stage('Push to Docker Hub') {
+            when {
+                expression { return params.PUSH_TO_DOCKER_HUB == true }
+            }
             steps {
                 script {
-                    // Logs in to Docker Hub using the credentials configured in Jenkins
-                    withCredentials([usernamePassword(credentialsId: env.DOCKER_HUB_CREDS, usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
-                        sh "echo \$DOCKER_PASS | docker login -u \$DOCKER_USER --password-stdin"
-                        echo "Pushing images to Docker Hub..."
-                        sh "docker push ${FULL_IMAGE_NAME}:${BUILD_NUMBER}"
-                        sh "docker push ${FULL_IMAGE_NAME}:latest"
+                    try {
+                        echo "Logging into Docker Hub with credentials ID: ${env.DOCKER_HUB_CREDS}..."
+                        withCredentials([usernamePassword(credentialsId: env.DOCKER_HUB_CREDS, usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                            sh "echo \$DOCKER_PASS | docker login -u \$DOCKER_USER --password-stdin"
+                            echo "Pushing images to Docker Hub..."
+                            sh "docker push ${FULL_IMAGE_NAME}:${BUILD_NUMBER}"
+                            sh "docker push ${FULL_IMAGE_NAME}:latest"
+                        }
+                    } catch (Exception e) {
+                        echo "WARNING: Docker Hub push skipped or failed: ${e.getMessage()}"
+                        echo "If you want to push images, configure '${env.DOCKER_HUB_CREDS}' in Jenkins (Manage Jenkins -> Credentials)."
                     }
                 }
             }
@@ -63,7 +71,7 @@ pipeline {
                     sh "docker rm -f hostel-web || true"
                     
                     // Stop and remove existing containers defined in compose file
-                    sh "docker compose down"
+                    sh "docker compose down || true"
                     
                     // Build the web app image locally and start both services in the background
                     sh "docker compose up -d --build"
@@ -85,12 +93,12 @@ pipeline {
     post {
         always {
             // Log out from Docker registry for security
-            sh 'docker logout'
+            sh 'docker logout || true'
             // Clean up workspace files to free up space
             cleanWs()
         }
         success {
-            echo "Successfully built and pushed ${FULL_IMAGE_NAME}:${BUILD_NUMBER} to Docker Hub!"
+            echo "Pipeline finished successfully! Application deployed at http://localhost:8090"
         }
         failure {
             echo "Pipeline failed. Check build logs for details."

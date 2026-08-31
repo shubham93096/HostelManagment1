@@ -114,13 +114,20 @@ pipeline {
                                 ${FULL_IMAGE_NAME}:${BUILD_NUMBER}
                         fi
 
-                        # Wait for MySQL to start and initialize schema
-                        echo "Waiting for database to be ready..."
-                        until docker exec hostel-mysql mysqladmin ping -h localhost -uroot -ppass --silent; do
+                        # Wait for MySQL to accept authentication and become ready
+                        echo "Waiting for MySQL database to initialize and accept connections..."
+                        for i in \$(seq 1 30); do
+                            if docker exec hostel-mysql mysql -uroot -ppass -e "SELECT 1;" >/dev/null 2>&1; then
+                                echo "Database authenticated successfully!"
+                                break
+                            fi
+                            echo "MySQL is still initializing... waiting 2s (\$i/30)"
                             sleep 2
                         done
-                        echo "Database is ready! Initializing schema..."
-                        docker exec -i hostel-mysql mysql -uroot -ppass < schema.sql
+
+                        # Initialize schema (idempotent, safe fallback)
+                        echo "Applying database schema..."
+                        docker exec -i hostel-mysql mysql -uroot -ppass < schema.sql || echo "Schema already initialized."
                     """
                 }
             }

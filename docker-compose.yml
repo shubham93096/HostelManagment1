@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # Database Service (MySQL)
   db:
@@ -9,8 +7,6 @@ services:
     environment:
       MYSQL_DATABASE: hostelmanagement
       MYSQL_ROOT_PASSWORD: pass
-    ports:
-      - "3307:3306" # Mapped to host port 3307 to avoid conflict with native MySQL on 3306
     volumes:
       # Persistent volume for MySQL database storage
       - mysql_data:/var/lib/mysql

@@ -2,10 +2,8 @@ pipeline {
     agent any
 
     environment {
-        DOCKER_HUB_USER = 'rutwik02'
         IMAGE_NAME = 'hostel-management'
-        DOCKER_HUB_CREDS = 'DOCKER_HUB_CREDS'
-        FULL_IMAGE_NAME = "${env.DOCKER_HUB_USER}/${env.IMAGE_NAME}"
+        DOCKER_HUB_CREDS = 'docker-hub-credentials'
     }
 
     stages {
@@ -28,9 +26,9 @@ pipeline {
         stage('Build Docker Image') {
             steps {
                 script {
-                    echo "Building Docker image: ${FULL_IMAGE_NAME}:${BUILD_NUMBER}"
-                    sh "docker build -t ${FULL_IMAGE_NAME}:${BUILD_NUMBER} ."
-                    sh "docker tag ${FULL_IMAGE_NAME}:${BUILD_NUMBER} ${FULL_IMAGE_NAME}:latest"
+                    echo "Building Docker image: ${IMAGE_NAME}:${BUILD_NUMBER}"
+                    sh "docker build -t ${IMAGE_NAME}:${BUILD_NUMBER} ."
+                    sh "docker tag ${IMAGE_NAME}:${BUILD_NUMBER} ${IMAGE_NAME}:latest"
                 }
             }
         }
@@ -39,24 +37,20 @@ pipeline {
             steps {
                 script {
                     try {
-                        echo "Logging into Docker Hub with credentials ID: ${env.DOCKER_HUB_CREDS}..."
+                        echo "Logging into Docker Hub with default credentials ID: ${env.DOCKER_HUB_CREDS}..."
                         withCredentials([usernamePassword(credentialsId: env.DOCKER_HUB_CREDS, usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
                             sh "echo \$DOCKER_PASS | docker login -u \$DOCKER_USER --password-stdin"
                             
-                            // Ensure image is tagged with the authenticated user
-                            def TARGET_IMAGE = "${DOCKER_USER}/${env.IMAGE_NAME}"
-                            if (TARGET_IMAGE != FULL_IMAGE_NAME) {
-                                sh "docker tag ${FULL_IMAGE_NAME}:${BUILD_NUMBER} ${TARGET_IMAGE}:${BUILD_NUMBER}"
-                                sh "docker tag ${FULL_IMAGE_NAME}:${BUILD_NUMBER} ${TARGET_IMAGE}:latest"
-                            }
-                            
-                            echo "Pushing images to Docker Hub (${TARGET_IMAGE})..."
-                            sh "docker push ${TARGET_IMAGE}:${BUILD_NUMBER}"
-                            sh "docker push ${TARGET_IMAGE}:latest"
+                            def targetImage = "${DOCKER_USER}/${env.IMAGE_NAME}"
+                            echo "Pushing images to Docker Hub (${targetImage})..."
+                            sh "docker tag ${IMAGE_NAME}:${BUILD_NUMBER} ${targetImage}:${BUILD_NUMBER}"
+                            sh "docker tag ${IMAGE_NAME}:${BUILD_NUMBER} ${targetImage}:latest"
+                            sh "docker push ${targetImage}:${BUILD_NUMBER}"
+                            sh "docker push ${targetImage}:latest"
                         }
                     } catch (Exception e) {
                         echo "WARNING: Docker Hub push skipped or failed: ${e.getMessage()}"
-                        echo "If you want to push images, configure '${env.DOCKER_HUB_CREDS}' in Jenkins (Manage Jenkins -> Credentials)."
+                        echo "If you want to push images, configure default credential '${env.DOCKER_HUB_CREDS}' in Jenkins (Manage Jenkins -> Credentials)."
                     }
                 }
             }
@@ -71,6 +65,18 @@ pipeline {
                         docker rm -f hostel-mysql || true
                         docker rm -f hostel-web || true
 
+                        # Stop any stray container binding to port 3307 or 8090 if found
+                        OLD_DB=\$(docker ps -q --filter "publish=3307")
+                        if [ -n "\$OLD_DB" ]; then
+                            echo "Cleaning up container holding port 3307: \$OLD_DB"
+                            docker rm -f \$OLD_DB || true
+                        fi
+                        OLD_WEB=\$(docker ps -q --filter "publish=8090")
+                        if [ -n "\$OLD_WEB" ]; then
+                            echo "Cleaning up container holding port 8090: \$OLD_WEB"
+                            docker rm -f \$OLD_WEB || true
+                        fi
+
                         # Check available tool: docker compose (v2) vs docker-compose (v1) vs docker run
                         if docker compose version >/dev/null 2>&1; then
                             echo "Deploying using 'docker compose'..."
@@ -84,12 +90,11 @@ pipeline {
                             echo "docker-compose not found. Deploying containers directly with Docker..."
                             docker network create hostel-network || true
                             
-                            # Start MySQL Container (bound to port 3307 to avoid conflict on host)
+                            # Start MySQL Container (web connects internally via hostel-network, no host port mapping needed)
                             docker run -d --name hostel-mysql \
                                 --network hostel-network \
                                 --network-alias db \
                                 --restart always \
-                                -p 3307:3306 \
                                 -e MYSQL_DATABASE=hostelmanagement \
                                 -e MYSQL_ROOT_PASSWORD=pass \
                                 -v mysql_data:/var/lib/mysql \
@@ -103,7 +108,7 @@ pipeline {
                                 -e DB_URL='jdbc:mysql://db:3306/hostelmanagement?useSSL=false&allowPublicKeyRetrieval=true' \
                                 -e DB_USER='root' \
                                 -e DB_PASSWORD='pass' \
-                                ${FULL_IMAGE_NAME}:${BUILD_NUMBER}
+                                ${IMAGE_NAME}:${BUILD_NUMBER}
                         fi
 
                         # Wait for MySQL to accept authentication and become ready

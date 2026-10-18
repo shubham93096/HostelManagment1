@@ -1,0 +1,42 @@
+services:
+  # Database Service (MySQL)
+  db:
+    image: mysql:8.0
+    container_name: hostel-mysql
+    restart: always
+    environment:
+      MYSQL_DATABASE: hostelmanagement
+      MYSQL_ROOT_PASSWORD: pass
+    volumes:
+      # Persistent volume for MySQL database storage
+      - mysql_data:/var/lib/mysql
+      # Mount the schema file to initialize database on first start
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    networks:
+      - hostel-network
+
+  # Web Application Service (Tomcat)
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hostel-web
+    restart: always
+    ports:
+      - "8090:8080" # Map host port 8090 to Tomcat port 8080 inside container
+    environment:
+      # DB URL points to the database service name "db"
+      - DB_URL=jdbc:mysql://db:3306/hostelmanagement?useSSL=false&allowPublicKeyRetrieval=true
+      - DB_USER=root
+      - DB_PASSWORD=pass
+    depends_on:
+      - db
+    networks:
+      - hostel-network
+
+volumes:
+  mysql_data:
+
+networks:
+  hostel-network:
+    driver: bridge
